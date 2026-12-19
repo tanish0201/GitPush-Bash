@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitPush Bash — One-Click GitHub Bulk Uploader</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          },
+          colors: {
+            gh: {
+              canvas: '#0d1117',
+              surface: '#161b22',
+              subtle: '#1c2128',
+              border: '#30363d',
+              muted: '#8b949e',
+              text: '#e6edf3',
+              green: '#238636',
+              greenBright: '#3fb950',
+              greenHover: '#2ea043',
+              blue: '#58a6ff',
+              amber: '#d29922',
+              red: '#f85149',
+              purple: '#a371f7'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      background-color: #0d1117;
+      color: #e6edf3;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: #0d1117;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #30363d;
+      border-radius: 4px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background: #484f58;
+    }
+    .drop-active {
+      border-color: #3fb950 !important;
+      background-color: rgba(63, 185, 80, 0.08) !important;
+      transform: scale(1.005);
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-slide {
+      animation: fadeSlide 0.22s ease-out;
+    }
+    .step-badge-done {
+      background-color: rgba(63, 185, 80, 0.16);
+      color: #3fb950;
+      border-color: rgba(63, 185, 80, 0.45);
+    }
+    .step-badge-active {
+      background-color: rgba(88, 166, 255, 0.16);
+      color: #58a6ff;
+      border-color: rgba(88, 166, 255, 0.45);
+    }
+    .step-badge-idle {
+      background-color: #1c2128;
+      color: #8b949e;
+      border-color: #30363d;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-gh-blue/30 selection:text-white">
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-30 bg-gh-surface/95 backdrop-blur border-b border-gh-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-gh-green to-emerald-700 flex items-center justify-center shrink-0 border border-gh-greenBright/40">
+          <i data-lucide="terminal" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="font-semibold text-sm sm:text-base text-gh-text truncate">GitPush Bash</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-mono rounded-full bg-gh-subtle border border-gh-border text-gh-muted">No-CLI Uploader</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Account Status Pill & Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="demoBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-gh-amber/15 border border-gh-amber/40 text-gh-amber text-xs font-medium">
+          <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+          <span>Demo Mode</span>
+        </div>
+
+        <div id="headerAuthBadge" class="hidden items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-gh-canvas border border-gh-border">
+          <img id="headerAvatar" src="" alt="User avatar" class="w-6 h-6 rounded-full object-cover bg-gh-subtle" />
+          <span id="headerUsername" class="text-xs font-medium text-gh-text max-w-[110px] truncate"></span>
+          <button id="disconnectBtn" type="button" title="Disconnect account" class="ml-0.5 text-gh-muted hover:text-gh-red transition-colors">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <button id="toggleTerminalBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gh-subtle hover:bg-gh-border/70 border border-gh-border text-xs font-medium text-gh-text transition-colors">
+          <i data-lucide="square-terminal" class="w-3.5 h-3.5 text-gh-greenBright"></i>
+          <span class="hidden sm:inline">Console</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Step Progress Bar -->
+  <div class="bg-gh-canvas border-b border-gh-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-thin text-xs">
+      <button type="button" data-step-nav="1" class="step-nav-item flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-full border transition-colors step-badge-active" id="stepNav1">
+        <span class="font-mono font-semibold">1</span>
+        <span class="font-medium">Connect GitHub</span>
+      </button>
+      <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-gh-border shrink-0"></i>
+      <button type="button" data-step-nav="2" class="step-nav-item flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-full border transition-colors step-badge-idle" id="stepNav2">
+        <span class="font-mono font-semibold">2</span>
+        <span class="font-medium">Choose Repo</span>
+      </button>
+      <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-gh-border shrink-0"></i>
+      <button type="button" data-step-nav="3" class="step-nav-item flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-full border transition-colors step-badge-idle" id="stepNav3">
+        <span class="font-mono font-semibold">3</span>
+        <span class="font-medium">Upload Folders &amp; Files</span>
+      </button>
+      <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-gh-border shrink-0"></i>
+      <button type="button" data-step-nav="4" class="step-nav-item flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-full border transition-colors step-badge-idle" id="stepNav4">
+        <span class="font-mono font-semibold">4</span>
+        <span class="font-medium">Submit &amp; Push</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <!-- Left Column: Guided 4-Step Flow -->
+    <div class="lg:col-span-7 xl:col-span-7 space-y-4">
+
+      <!-- STEP 1: Connect & Authorize GitHub -->
+      <section id="step1Card" class="rounded-xl bg-gh-surface border border-gh-border overflow-hidden transition-all">
+        <div class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-gh-border bg-gh-subtle/50">
+          <div class="flex items-center gap-2.5">
+            <span id="step1Icon" class="w-6 h-6 rounded-full bg-gh-blue/15 text-gh-blue border border-gh-blue/40 flex items-center justify-center text-xs font-mono font-semibold">1</span>
+            <div>
+              <h2 class="text-sm font-semibold text-gh-text">Connect &amp; Authorize GitHub</h2>
+              <p class="text-[11px] text-gh-muted">Authorize once with your Personal Access Token (or try Demo Mode)</p>
+            </div>
+          </div>
+          <span id="step1Status" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gh-canvas border border-gh-border text-gh-muted">Not connected</span>
+        </div>
+
+        <div id="step1Disconnected" class="p-4 sm:p-5 space-y-4">
+          <div class="space-y-1.5">
+            <label for="tokenInput" class="block text-xs font-medium text-gh-text">GitHub Personal Access Token (PAT)</label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1">
+                <input
+                  id="tokenInput"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="ghp_xxxxxxxxxxxxxxxxxxxx or github_pat_..."
+                  class="w-full pl-3.5 pr-10 py-2.5 rounded-lg bg-gh-canvas border border-gh-border text-sm font-mono text-gh-text placeholder:text-gh-muted/60 focus:outline-none focus:border-gh-blue focus:ring-1 focus:ring-gh-blue"
+                />
+                <button id="toggleTokenVisibilityBtn" type="button" title="Show/hide token" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gh-muted hover:text-gh-text p-1">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <button
+                id="connectBtn"
+                type="button"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gh-green hover:bg-gh-greenHover text-white text-sm font-medium transition-colors shrink-0 disabled:opacity-50"
+              >
+                <i data-lucide="github" class="w-4 h-4"></i>
+                <span id="connectBtnText">Connect GitHub</span>
+              </button>
+            </div>
+            <div id="authErrorBox" class="hidden mt-2 p-2.5 rounded-lg bg-gh-red/10 border border-gh-red/40 text-gh-red text-xs flex items-start gap-2">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+              <span id="authErrorText"></span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-gh-muted cursor-pointer select-none">
+              <input id="rememberTokenCheck" type="checkbox" class="rounded bg-gh-canvas border-gh-border text-gh-green focus:ring-gh-green/40" />
+              <span>Remember token in this browser</span>
+            </label>
+
+            <button
+              id="demoModeBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-gh-amber hover:text-amber-300 transition-colors"
+            >
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Try Demo Mode without a token</span>
+            </button>
+          </div>
+
+          <!-- Token Setup Guide Accordion -->
+          <div class="rounded-lg border border-gh-border bg-gh-canvas/70 overflow-hidden">
+            <button id="tokenGuideToggle" type="button" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-gh-muted hover:text-gh-text transition-colors">
+              <span class="flex items-center gap-2">
+                <i data-lucide="key-round" class="w-3.5 h-3.5 text-gh-blue"></i>
+                How to get your GitHub authorization token (30 seconds)
+              </span>
+              <i data-lucide="chevron-down" id="tokenGuideChevron" class="w-4 h-4 transition-transform"></i>
+            </button>
+            <div id="tokenGuideContent" class="hidden px-3.5 pb-3.5 pt-1 border-t border-gh-border/70 text-xs text-gh-muted space-y-2">
+              <ol class="list-decimal list-inside space-y-1.5 leading-relaxed">
+                <li>
+                  Open GitHub Token Settings:
+                  <a href="https://github.com/settings/tokens/new?scopes=repo&description=GitPush%20Bash" target="_blank" rel="noopener noreferrer" class="text-gh-blue hover:underline inline-flex items-center gap-0.5">
+                    Create Classic Token (repo scope)
+                    <i data-lucide="external-link" class="w-3 h-3"></i>
+                  </a>
+                </li>
+                <li>Set an expiration date and make sure the <code class="px-1.5 py-0.5 rounded bg-gh-subtle text-gh-text font-mono text-[11px]">repo</code> checkbox is checked.</li>
+                <li>Click <strong class="text-gh-text">Generate token</strong>, copy it, and paste it above.</li>
+              </ol>
+              <p class="text-[11px] text-gh-muted/90">Your token is only sent directly to <code class="font-mono text-gh-text">api.github.com</code> from your browser.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connected Compact State -->
+        <div id="step1Connected" class="hidden px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <img id="connectedAvatar" src="" alt="GitHub avatar" class="w-10 h-10 rounded-full border border-gh-border bg-gh-subtle shrink-0" />
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <p id="connectedName" class="text-sm font-semibold text-gh-text truncate"></p>
+                <span id="connectedModePill" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gh-green/15 text-gh-greenBright border border-gh-greenBright/30">Authorized</span>
+              </div>
+              <p id="connectedMeta" class="text-xs text-gh-muted truncate"></p>
+            </div>
+          </div>
+          <button id="refreshReposBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gh-canvas hover:bg-gh-subtle border border-gh-border text-xs font-medium text-gh-text transition-colors shrink-0">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Refresh Repos</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- STEP 2: Choose Target Repository (Asked FIRST!) -->
+      <section id="step2Card" class="rounded-xl bg-gh-surface border border-gh-border overflow-hidden transition-opacity opacity-60 pointer-events-none">
+        <div class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-gh-border bg-gh-subtle/50">
+          <div class="flex items-center gap-2.5">
+            <span id="step2Icon" class="w-6 h-6 rounded-full bg-gh-canvas text-gh-muted border border-gh-border flex items-center justify-center text-xs font-mono font-semibold">2</span>
+            <div>
+              <h2 class="text-sm font-semibold text-gh-text">Which repository do you want to push to?</h2>
+              <p class="text-[11px] text-gh-muted">Select an existing repository or create a brand-new one</p>
+            </div>
+          </div>
+          <button id="openNewRepoModalBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gh-canvas hover:bg-gh-subtle border border-gh-border text-xs font-medium text-gh-blue transition-colors shrink-0">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>New Repo</span>
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <!-- Repo Search & Selector -->
+            <div class="sm:col-span-7 space-y-1.5">
+              <label for="repoSearchInput" class="block text-xs font-medium text-gh-text">Target Repository</label>
+              <div class="relative">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-gh-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input
+                  id="repoSearchInput"
+                  type="text"
+                  placeholder="Search your repositories..."
+                  class="w-full pl-8 pr-3 py-2 rounded-t-lg bg-gh-canvas border border-gh-border text-xs text-gh-text placeholder:text-gh-muted/60 focus:outline-none focus:border-gh-blue"
+                />
+                <div id="repoListContainer" class="max-h-40 overflow-y-auto scrollbar-thin bg-gh-canvas border border-t-0 border-gh-border rounded-b-lg divide-y divide-gh-border/60">
+                  <div class="px-3 py-4 text-center text-xs text-gh-muted">Connect your GitHub account to load repositories.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Branch & Optional Subfolder -->
+            <div class="sm:col-span-5 space-y-3">
+              <div class="space-y-1.5">
+                <label for="branchSelect" class="block text-xs font-medium text-gh-text">Target Branch</label>
+                <div class="flex gap-1.5">
+                  <select id="branchSelect" class="flex-1 px-2.5 py-2 rounded-lg bg-gh-canvas border border-gh-border text-xs font-mono text-gh-text focus:outline-none focus:border-gh-blue">
+                    <option value="main">main</option>
+                  </select>
+                </div>
+                <input
+                  id="newBranchInput"
+                  type="text"
+                  placeholder="Or type a new branch name..."
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-gh-canvas border border-gh-border text-[11px] font-mono text-gh-text placeholder:text-gh-muted/60 focus:outline-none focus:border-gh-blue"
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <label for="basePathInput" class="block text-xs font-medium text-gh-text">Repo Folder Path <span class="text-gh-muted font-normal">(optional)</span></label>
+                <input
+                  id="basePathInput"
+                  type="text"
+                  placeholder="e.g. src/app (leave empty for root)"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-gh-canvas border border-gh-border text-xs font-mono text-gh-text placeholder:text-gh-muted/60 focus:outline-none focus:border-gh-blue"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Selected Repo Summary Banner -->
+          <div id="selectedRepoBanner" class="hidden px-3.5 py-2.5 rounded-lg bg-gh-blue/10 border border-gh-blue/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="git-branch" class="w-4 h-4 text-gh-blue shrink-0"></i>
+              <span class="text-gh-muted">Selected:</span>
+              <span id="selectedRepoName" class="font-mono font-semibold text-gh-text truncate"></span>
+              <span id="selectedRepoVisibility" class="text-[10px] px-1.5 py-0.5 rounded bg-gh-canvas border border-gh-border text-gh-muted"></span>
+            </div>
+            <span id="selectedRepoBranchBadge" class="font-mono text-[11px] text-gh-blue"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: Upload All Folders & Files at Once -->
+      <section id="step3Card" class="rounded-xl bg-gh-surface border border-gh-border overflow-hidden transition-opacity opacity-60 pointer-events-none">
+        <div class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-gh-border bg-gh-subtle/50">
+          <div class="flex items-center gap-2.5">
+            <span id="step3Icon" class="w-6 h-6 rounded-full bg-gh-canvas text-gh-muted border border-gh-border flex items-center justify-center text-xs font-mono font-semibold">3</span>
+            <div>
+              <h2 class="text-sm font-semibold text-gh-text">Upload All Folders &amp; Files at Once</h2>
+              <p class="text-[11px] text-gh-muted">Drag &amp; drop entire project folders — directory structure is preserved</p>
+            </div>
+          </div>
+          <button id="clearFilesBtn" type="button" class="hidden text-xs font-medium text-gh-muted hover:text-gh-red transition-colors">
+            Clear All
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4">
+          <!-- Hidden file inputs -->
+          <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
+          <input id="filesInput" type="file" multiple class="hidden" />
+
+          <!-- Drag & Drop Zone -->
+          <div
+            id="dropZone"
+            class="border-2 border-dashed border-gh-border rounded-xl p-6 text-center bg-gh-canvas/60 hover:border-gh-blue/60 transition-all cursor-pointer"
+          >
+            <div class="w-12 h-12 mx-auto mb-3 rounded-xl bg-gh-subtle border border-gh-border flex items-center justify-center text-gh-blue">
+              <i data-lucide="folder-up" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-medium text-gh-text">Drop folders or files here</p>
+            <p class="text-xs text-gh-muted mt-1 mb-4">Subfolders, code files, images, and binaries are all supported in one push</p>
+            <div class="flex flex-wrap items-center justify-center gap-2.5">
+              <button id="pickFolderBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gh-blue/15 hover:bg-gh-blue/25 border border-gh-blue/40 text-gh-blue text-xs font-medium transition-colors">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+                <span>Select Folder</span>
+              </button>
+              <button id="pickFilesBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gh-subtle hover:bg-gh-border/70 border border-gh-border text-gh-text text-xs font-medium transition-colors">
+                <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i>
+                <span>Select Files</span>
+              </button>
+              <button id="loadSampleProjectBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gh-canvas hover:bg-gh-subtle border border-gh-border text-gh-muted hover:text-gh-text text-xs font-medium transition-colors">
+                <i data-lucide="package-plus" class="w-3.5 h-3.5"></i>
+                <span>Load Sample Folder</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Smart Ignore Pills -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] text-gh-muted mr-1">Auto-skip:</span>
+            <div id="ignorePills" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Staging Queue Stats & Search -->
+          <div id="stagedFilesPanel" class="hidden space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <span id="stagedCountBadge" class="font-mono font-semibold text-gh-greenBright">0 files</span>
+                <span class="text-gh-border">•</span>
+                <span id="stagedSizeBadge" class="text-gh-muted">0 KB</span>
+                <span id="skippedCountBadge" class="hidden text-gh-amber text-[11px]"></span>
+              </div>
+              <div class="relative">
+                <i data-lucide="search" class="w-3 h-3 text-gh-muted absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                <input id="fileFilterInput" type="text" placeholder="Filter files..." class="pl-7 pr-2.5 py-1 rounded-md bg-gh-canvas border border-gh-border text-xs text-gh-text placeholder:text-gh-muted/60 focus:outline-none focus:border-gh-blue w-40 sm:w-48" />
+              </div>
+            </div>
+
+            <div id="stagedFilesList" class="max-h-56 overflow-y-auto scrollbar-thin rounded-lg border border-gh-border bg-gh-canvas divide-y divide-gh-border/50"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: Commit & One-Click Push -->
+      <section id="step4Card" class="rounded-xl bg-gh-surface border border-gh-border overflow-hidden transition-opacity opacity-60 pointer-events-none">
+        <div class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-gh-border bg-gh-subtle/50">
+          <div class="flex items-center gap-2.5">
+            <span id="step4Icon" class="w-6 h-6 rounded-full bg-gh-canvas text-gh-muted border border-gh-border flex items-center justify-center text-xs font-mono font-semibold">4</span>
+            <div>
+              <h2 class="text-sm font-semibold text-gh-text">Submit &amp; Push All Files Automatically</h2>
+              <p class="text-[11px] text-gh-muted">Commits every staged folder &amp; file together in a single atomic push</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4">
+          <div class="space-y-1.5">
+            <label for="commitMessageInput" class="block text-xs font-medium text-gh-text">Commit Message</label>
+            <input
+              id="commitMessageInput"
+              type="text"
+              placeholder="Upload project folders & files via GitPush Bash"
+              class="w-full px-3.5 py-2.5 rounded-lg bg-gh-canvas border border-gh-border text-sm text-gh-text placeholder:text-gh-muted/60 focus:outline-none focus:border-gh-blue"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-gh-muted bg-gh-canvas/70 border border-gh-border rounded-lg px-3.5 py-2.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="arrow-up-circle" class="w-4 h-4 text-gh-greenBright shrink-0"></i>
+              <span class="truncate">
+                Ready to push to <strong id="summaryTargetText" class="text-gh-text font-mono">no repo selected</strong>
+              </span>
+            </div>
+            <span id="summaryFileCount" class="font-mono text-gh-text shrink-0">0 files</span>
+          </div>
+
+          <button
+            id="pushBtn"
+            type="button"
+            class="w-full py-3 px-4 rounded-xl bg-gh-green hover:bg-gh-greenHover active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/40"
+          >
+            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+            <span id="pushBtnText">Submit &amp; Push All Files to GitHub</span>
+          </button>
+
+          <!-- Progress Bar -->
+          <div id="pushProgressContainer" class="hidden space-y-2 animate-fade-slide">
+            <div class="flex items-center justify-between text-xs">
+              <span id="pushProgressLabel" class="text-gh-text font-medium font-mono">Preparing upload...</span>
+              <span id="pushProgressPct" class="text-gh-greenBright font-mono font-semibold">0%</span>
+            </div>
+            <div class="h-2.5 w-full rounded-full bg-gh-canvas border border-gh-border overflow-hidden">
+              <div id="pushProgressBar" class="h-full bg-gradient-to-r from-gh-green to-gh-greenBright transition-all duration-200 rounded-full" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Success Result Card -->
+          <div id="pushSuccessCard" class="hidden p-4 rounded-xl bg-gh-green/10 border border-gh-greenBright/40 space-y-2.5 animate-fade-slide">
+            <div class="flex items-start gap-2.5">
+              <i data-lucide="check-circle-2" class="w-5 h-5 text-gh-greenBright shrink-0 mt-0.5"></i>
+              <div class="min-w-0 flex-1">
+                <p id="pushSuccessTitle" class="text-sm font-semibold text-gh-greenBright">Push completed successfully!</p>
+                <p id="pushSuccessDesc" class="text-xs text-gh-text/90 mt-0.5"></p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <a id="pushRepoLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gh-green hover:bg-gh-greenHover text-white text-xs font-medium transition-colors">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                <span>Open Repository on GitHub</span>
+              </a>
+              <button id="pushAnotherBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gh-surface hover:bg-gh-subtle border border-gh-border text-gh-text text-xs font-medium transition-colors">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>Upload More Files</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Card -->
+          <div id="pushErrorCard" class="hidden p-3.5 rounded-xl bg-gh-red/10 border border-gh-red/40 flex items-start gap-2.5 text-xs text-gh-red animate-fade-slide">
+            <i data-lucide="x-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+            <div>
+              <p class="font-semibold">Push failed</p>
+              <p id="pushErrorDesc" class="mt-0.5 text-red-200/90"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column: Live GitBash Terminal Console -->
+    <aside id="terminalColumn" class="lg:col-span-5 xl:col-span-5 lg:sticky lg:top-[116px]">
+      <div class="rounded-xl bg-[#090d12] border border-gh-border overflow-hidden flex flex-col shadow-2xl shadow-black/40 h-[460px] lg:h-[calc(100vh-140px)] min-h-[380px]">
+        <!-- Window Title Bar (Git Bash style) -->
+        <div class="px-3.5 py-2.5 bg-gh-subtle border-b border-gh-border flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#27c93f]"></span>
+            </div>
+            <span id="terminalTitle" class="font-mono text-[11px] text-gh-muted truncate ml-1">MINGW64:~/gitpush-bash</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="copyLogBtn" type="button" title="Copy terminal log" class="p-1.5 rounded hover:bg-gh-border/60 text-gh-muted hover:text-gh-text transition-colors">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="clearLogBtn" type="button" title="Clear terminal" class="p-1.5 rounded hover:bg-gh-border/60 text-gh-muted hover:text-gh-text transition-colors">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Terminal Output Stream -->
+        <div id="terminalOutput" class="flex-1 p-3.5 overflow-y-auto scrollbar-thin font-mono text-[11.5px] leading-relaxed space-y-1"></div>
+
+        <!-- Quick Interactive Prompt -->
+        <form id="terminalForm" class="px-3.5 py-2.5 bg-[#0d1117] border-t border-gh-border flex items-center gap-2 shrink-0">
+          <span class="font-mono text-xs text-gh-greenBright font-semibold shrink-0">$</span>
+          <input
+            id="terminalCmdInput"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Optional: type help, status, ls, repo, push, clear..."
+            class="flex-1 bg-transparent text-xs font-mono text-gh-text placeholder:text-gh-muted/50 focus:outline-none min-w-0"
+          />
+          <button type="submit" class="px-2 py-1 rounded bg-gh-subtle hover:bg-gh-border text-[10px] font-mono text-gh-muted hover:text-gh-text transition-colors shrink-0">
+            Run
+          </button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Create New Repository Modal -->
+  <div id="newRepoModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl bg-gh-surface border border-gh-border overflow-hidden shadow-2xl animate-fade-slide">
+      <div class="px-5 py-3.5 border-b border-gh-border flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-gh-text flex items-center gap-2">
+          <i data-lucide="book-marked" class="w-4 h-4 text-gh-blue"></i>
+          Create New GitHub Repository
+        </h3>
+        <button id="closeNewRepoModalBtn" type="button" class="text-gh-muted hover:text-gh-text p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="newRepoForm" class="p-5 space-y-4">
+        <div class="space-y-1.5">
+          <label for="newRepoNameInput" class="block text-xs font-medium text-gh-text">Repository Name</label>
+          <input id="newRepoNameInput" type="text" required placeholder="my-awesome-project" class="w-full px-3 py-2 rounded-lg bg-gh-canvas border border-gh-border text-sm font-mono text-gh-text focus:outline-none focus:border-gh-blue" />
+        </div>
+        <div class="space-y-1.5">
+          <label for="newRepoDescInput" class="block text-xs font-medium text-gh-text">Description <span class="text-gh-muted font-normal">(optional)</span></label>
+          <input id="newRepoDescInput" type="text" placeholder="Uploaded with GitPush Bash" class="w-full px-3 py-2 rounded-lg bg-gh-canvas border border-gh-border text-sm text-gh-text focus:outline-none focus:border-gh-blue" />
+        </div>
+        <div class="flex items-center gap-4 text-xs">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="newRepoVisibility" value="public" checked class="text-gh-green" />
+            <span class="text-gh-text">Public</span>
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="newRepoVisibility" value="private" class="text-gh-green" />
+            <span class="text-gh-text">Private</span>
+          </label>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs text-gh-muted cursor-pointer">
+          <input id="newRepoInitReadme" type="checkbox" checked class="rounded bg-gh-canvas border-gh-border text-gh-green" />
+          <span>Initialize with a README.md (recommended for instant push)</span>
+        </label>
+        <div id="newRepoError" class="hidden text-xs text-gh-red bg-gh-red/10 border border-gh-red/40 rounded-lg p-2.5"></div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="cancelNewRepoBtn" type="button" class="px-3.5 py-2 rounded-lg bg-gh-canvas hover:bg-gh-subtle border border-gh-border text-xs font-medium text-gh-text">Cancel</button>
+          <button id="createRepoSubmitBtn" type="submit" class="px-4 py-2 rounded-lg bg-gh-green hover:bg-gh-greenHover text-white text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span id="createRepoBtnText">Create &amp; Select Repo</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // Application State
+    // =========================================================================
+    const state = {
+      isDemo: false,
+      token: '',
+      user: null,
+      repos: [],
+      selectedRepo: null,
+      branches: ['main'],
+      selectedBranch: 'main',
+      stagedFiles: [], // { id, path, file, contentText, size, isBinary }
+      skippedCount: 0,
+      ignorePatterns: [
+        { label: 'node_modules', enabled: true },
+        { label: '.git', enabled: true },
+        { label: '.DS_Store', enabled: true },
+        { label: '__pycache__', enabled: true },
+        { label: 'dist', enabled: false },
+        { label: '.env', enabled: true }
+      ],
+      isPushing: false,
+      terminalVisible: true
+    };
+
+    let fileIdCounter = 1;
+
+    // Safe localStorage wrapper
+    function safeStorageGet(key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function safeStorageSet(key, val) {
+      try { window.localStorage.setItem(key, val); } catch (e) {}
+    }
+    function safeStorageRemove(key) {
+      try { window.localStorage.removeItem(key); } catch (e) {}
+    }
+
+    // Escape HTML
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Format bytes
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(1024));
+      return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+    }
+
+    // Toast notification
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-gh-surface border-gh-greenBright/50 text-gh-greenBright',
+        error: 'bg-gh-surface border-gh-red/50 text-gh-red',
+        info: 'bg-gh-surface border-gh-blue/50 text-gh-blue',
+        warn: 'bg-gh-surface border-gh-amber/50 text-gh-amber'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-3.5 py-2.5 rounded-lg border shadow-xl text-xs font-medium flex items-center gap-2 animate-fade-slide ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span class="flex-1 text-gh-text">${esc(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // GitBash-Style Terminal Logger
+    // =========================================================================
+    function getPromptPrefix() {
+      const user = state.user ? state.user.login : 'guest';
+      const repo = state.selectedRepo ? state.selectedRepo.name : 'gitpush-bash';
+      const branch = getEffectiveBranch();
+      return { user, repo, branch };
+    }
+
+    function termLog(message, type = 'info', isCommand = false) {
+      const out = document.getElementById('terminalOutput');
+      const line = document.createElement('div');
+      line.className = 'break-words';
+
+      if (isCommand) {
+        const { user, repo, branch } = getPromptPrefix();
+        line.innerHTML =
+          `<span class="text-gh-greenBright">${esc(user)}@gitpush</span> ` +
+          `<span class="text-gh-purple">MINGW64</span> ` +
+          `<span class="text-gh-amber">~/${esc(repo)}</span> ` +
+          `<span class="text-gh-blue">(${esc(branch)})</span> ` +
+          `<span class="text-gh-muted">$</span> ` +
+          `<span class="text-gh-text font-medium">${esc(message)}</span>`;
+      } else {
+        const colorMap = {
+          info: 'text-gh-muted',
+          success: 'text-gh-greenBright',
+          warn: 'text-gh-amber',
+          error: 'text-gh-red',
+          accent: 'text-gh-blue',
+          plain: 'text-gh-text'
+        };
+        line.className += ` ${colorMap[type] || 'text-gh-muted'}`;
+        line.textContent = message;
+      }
+
+      out.appendChild(line);
+      out.scrollTop = out.scrollHeight;
+    }
+
+    function updateTerminalTitle() {
+      const { repo, branch } = getPromptPrefix();
+      document.getElementById('terminalTitle').textContent = `MINGW64:~/${repo} (${branch})`;
+    }
+
+    function getEffectiveBranch() {
+      const custom = document.getElementById('newBranchInput').value.trim();
+      return custom || state.selectedBranch || 'main';
+    }
+
+    // =========================================================================
+    // GitHub API Helpers
+    // =========================================================================
+    async function ghFetch(endpoint, options = {}) {
+      const url = endpoint.startsWith('http') ? endpoint : `https://api.github.com${endpoint}`;
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': `Bearer ${state.token}`,
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.headers || {})
+        }
+      });
+
+      if (!res.ok) {
+        let errMsg = `GitHub API error (${res.status})`;
+        try {
+          const data = await res.json();
+          if (data && data.message) errMsg = data.message;
+        } catch (e) {}
+        const err = new Error(errMsg);
+        err.status = res.status;
+        throw err;
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    // Read File to Base64 (works for both text and binary files)
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          const idx = result.indexOf(',');
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function stringToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    // =========================================================================
+    // Step Progress UI Sync
+    // =========================================================================
+    function syncUIState() {
+      const hasAuth = !!state.user;
+      const hasRepo = !!state.selectedRepo;
+      const hasFiles = state.stagedFiles.length > 0;
+
+      // Step cards enablement
+      const step2Card = document.getElementById('step2Card');
+      const step3Card = document.getElementById('step3Card');
+      const step4Card = document.getElementById('step4Card');
+
+      step2Card.classList.toggle('opacity-60', !hasAuth);
+      step2Card.classList.toggle('pointer-events-none', !hasAuth);
+
+      step3Card.classList.toggle('opacity-60', !hasRepo);
+      step3Card.classList.toggle('pointer-events-none', !hasRepo);
+
+      step4Card.classList.toggle('opacity-60', !(hasRepo && hasFiles));
+      step4Card.classList.toggle('pointer-events-none', !(hasRepo && hasFiles));
+
+      // Header auth badge
+      const headerBadge = document.getElementById('headerAuthBadge');
+      const demoBadge = document.getElementById('demoBadge');
+      if (hasAuth) {
+        headerBadge.classList.remove('hidden');
+        headerBadge.classList.add('flex');
+        document.getElementById('headerAvatar').src = state.user.avatar_url;
+        document.getElementById('headerUsername').textContent = state.user.login;
+        demoBadge.classList.toggle('hidden', !state.isDemo);
+        demoBadge.classList.toggle('flex', state.isDemo);
+      } else {
+        headerBadge.classList.add('hidden');
+        headerBadge.classList.remove('flex');
+        demoBadge.classList.add('hidden');
+        demoBadge.classList.remove('flex');
+      }
+
+      // Step 1 card state
+      document.getElementById('step1Disconnected').classList.toggle('hidden', hasAuth);
+      document.getElementById('step1Connected').classList.toggle('hidden', !hasAuth);
+      const s1Status = document.getElementById('step1Status');
+      const s1Icon = document.getElementById('step1Icon');
+      if (hasAuth) {
+        s1Status.textContent = state.isDemo ? 'Demo Connected' : 'Connected';
+        s1Status.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-gh-green/15 border border-gh-greenBright/40 text-gh-greenBright';
+        s1Icon.className = 'w-6 h-6 rounded-full bg-gh-green/20 text-gh-greenBright border border-gh-greenBright/50 flex items-center justify-center text-xs font-mono font-semibold';
+        s1Icon.textContent = '✓';
+        document.getElementById('connectedAvatar').src = state.user.avatar_url;
+        document.getElementById('connectedName').textContent = state.user.name || state.user.login;
+        document.getElementById('connectedMeta').textContent = `@${state.user.login} • ${state.repos.length} repositories loaded`;
+        document.getElementById('connectedModePill').textContent = state.isDemo ? 'Demo' : 'Authorized';
+      } else {
+        s1Status.textContent = 'Not connected';
+        s1Status.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-gh-canvas border border-gh-border text-gh-muted';
+        s1Icon.className = 'w-6 h-6 rounded-full bg-gh-blue/15 text-gh-blue border border-gh-blue/40 flex items-center justify-center text-xs font-mono font-semibold';
+        s1Icon.textContent = '1';
+      }
+
+      // Step nav badges
+      const navs = [
+        { id: 'stepNav1', done: hasAuth, active: !hasAuth },
+        { id: 'stepNav2', done: hasRepo, active: hasAuth && !hasRepo },
+        { id: 'stepNav3', done: hasFiles, active: hasRepo && !hasFiles },
+        { id: 'stepNav4', done: false, active: hasRepo && hasFiles }
+      ];
+      navs.forEach(n => {
+        const el = document.getElementById(n.id);
+        el.classList.remove('step-badge-done', 'step-badge-active', 'step-badge-idle');
+        el.classList.add(n.done ? 'step-badge-done' : n.active ? 'step-badge-active' : 'step-badge-idle');
+      });
+
+      // Step icon checkmarks
+      const s2Icon = document.getElementById('step2Icon');
+      s2Icon.className = hasRepo
+        ? 'w-6 h-6 rounded-full bg-gh-green/20 text-gh-greenBright border border-gh-greenBright/50 flex items-center justify-center text-xs font-mono font-semibold'
+        : hasAuth
+          ? 'w-6 h-6 rounded-full bg-gh-blue/15 text-gh-blue border border-gh-blue/40 flex items-center justify-center text-xs font-mono font-semibold'
+          : 'w-6 h-6 rounded-full bg-gh-canvas text-gh-muted border border-gh-border flex items-center justify-center text-xs font-mono font-semibold';
+      s2Icon.textContent = hasRepo ? '✓' : '2';
+
+      const s3Icon = document.getElementById('step3Icon');
+      s3Icon.className = hasFiles
+        ? 'w-6 h-6 rounded-full bg-gh-green/20 text-gh-greenBright border border-gh-greenBright/50 flex items-center justify-center text-xs font-mono font-semibold'
+        : hasRepo
+          ? 'w-6 h-6 rounded-full bg-gh-blue/15 text-gh-blue border border-gh-blue/40 flex items-center justify-center text-xs font-mono font-semibold'
+          : 'w-6 h-6 rounded-full bg-gh-canvas text-gh-muted border border-gh-border flex items-center justify-center text-xs font-mono font-semibold';
+      s3Icon.textContent = hasFiles ? '✓' : '3';
+
+      const s4Icon = document.getElementById('step4Icon');
+      s4Icon.className = (hasRepo && hasFiles)
+        ? 'w-6 h-6 rounded-full bg-gh-blue/15 text-gh-blue border border-gh-blue/40 flex items-center justify-center text-xs font-mono font-semibold'
+        : 'w-6 h-6 rounded-full bg-gh-canvas text-gh-muted border border-gh-border flex items-center justify-center text-xs font-mono font-semibold';
+
+      // Selected repo banner
+      const banner = document.getElementById('selectedRepoBanner');
+      if (hasRepo) {
+        banner.classList.remove('hidden');
+        document.getElementById('selectedRepoName').textContent = state.selectedRepo.full_name;
+        document.getElementById('selectedRepoVisibility').textContent = state.selectedRepo.private ? 'Private' : 'Public';
+        const basePath = normalizeBasePath(document.getElementById('basePathInput').value);
+        const branch = getEffectiveBranch();
+        document.getElementById('selectedRepoBranchBadge').textContent = `branch: ${branch}${basePath ? ' → /' + basePath : ''}`;
+        document.getElementById('summaryTargetText').textContent = `${state.selectedRepo.full_name}@${branch}${basePath ? '/' + basePath : ''}`;
+      } else {
+        banner.classList.add('hidden');
+        document.getElementById('summaryTargetText').textContent = 'no repo selected';
+      }
+
+      document.getElementById('summaryFileCount').textContent = `${state.stagedFiles.length} ${state.stagedFiles.length === 1 ? 'file' : 'files'}`;
+
+      // Default commit message hint
+      const commitInput = document.getElementById('commitMessageInput');
+      if (!commitInput.dataset.userEdited) {
+        commitInput.value = hasFiles
+          ? `Upload ${state.stagedFiles.length} ${state.stagedFiles.length === 1 ? 'file' : 'files'} via GitPush Bash`
+          : '';
+      }
+
+      updateTerminalTitle();
+    }
+
+    function normalizeBasePath(raw) {
+      return String(raw || '').trim().replace(/^\/+|\/+$/g, '').replace(/\\/g, '/');
+    }
+
+    // =========================================================================
+    // Authentication Flow
+    // =========================================================================
+    async function connectWithToken(token) {
+      const errBox = document.getElementById('authErrorBox');
+      const errText = document.getElementById('authErrorText');
+      const btn = document.getElementById('connectBtn');
+      const btnText = document.getElementById('connectBtnText');
+
+      errBox.classList.add('hidden');
+      const cleanToken = String(token || '').trim();
+      if (!cleanToken) {
+        errText.textContent = 'Please paste your GitHub Personal Access Token first.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btnText.textContent = 'Authorizing...';
+      termLog('git auth login --with-token', 'info', true);
+      termLog('Connecting to https://api.github.com/user ...', 'info');
+
+      try {
+        state.token = cleanToken;
+        state.isDemo = false;
+        const user = await ghFetch('/user');
+        state.user = user;
+
+        if (document.getElementById('rememberTokenCheck').checked) {
+          safeStorageSet('gitpush_pat', cleanToken);
+        } else {
+          safeStorageRemove('gitpush_pat');
+        }
+
+        termLog(`✓ Authorized as @${user.login}`, 'success');
+        await fetchRepositories();
+        showToast(`Connected as @${user.login}`, 'success');
+      } catch (err) {
+        state.token = '';
+        state.user = null;
+        errText.textContent = err.status === 401
+          ? 'Invalid or expired token. Check that your token is copied properly with "repo" scope.'
+          : err.message;
+        errBox.classList.remove('hidden');
+        termLog(`error: ${errText.textContent}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = 'Connect GitHub';
+        syncUIState();
+      }
+    }
+
+    async function fetchRepositories() {
+      termLog('Fetching your repositories...', 'info');
+      if (state.isDemo) {
+        renderRepoList();
+        return;
+      }
+      const repos = await ghFetch('/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member');
+      state.repos = Array.isArray(repos) ? repos : [];
+      termLog(`✓ Loaded ${state.repos.length} repositories.`, 'success');
+      renderRepoList();
+      if (state.repos.length > 0 && !state.selectedRepo) {
+        selectRepo(state.repos[0]);
+      }
+      syncUIState();
+    }
+
+    function activateDemoMode() {
+      state.isDemo = true;
+      state.token = 'demo-mode';
+      state.user = {
+        login: 'demo-developer',
+        name: 'Demo Developer',
+        avatar_url: 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="#1f6feb"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-size="30" font-weight="700">DD</text></svg>`)
+      };
+      state.repos = [
+        {
+          id: 101,
+          name: 'portfolio-website',
+          full_name: 'demo-developer/portfolio-website',
+          private: false,
+          default_branch: 'main',
+          updated_at: new Date().toISOString(),
+          html_url: 'https://github.com/demo-developer/portfolio-website'
+        },
+        {
+          id: 102,
+          name: 'campus-notes-app',
+          full_name: 'demo-developer/campus-notes-app',
+          private: true,
+          default_branch: 'main',
+          updated_at: new Date(Date.now() - 86400000 * 3).toISOString(),
+          html_url: 'https://github.com/demo-developer/campus-notes-app'
+        },
+        {
+          id: 103,
+          name: 'python-ml-experiments',
+          full_name: 'demo-developer/python-ml-experiments',
+          private: false,
+          default_branch: 'master',
+          updated_at: new Date(Date.now() - 86400000 * 8).toISOString(),
+          html_url: 'https://github.com/demo-developer/python-ml-experiments'
+        }
+      ];
+      state.selectedRepo = null;
+      document.getElementById('authErrorBox').classList.add('hidden');
+
+      termLog('gitpush --demo', 'info', true);
+      termLog('✓ Demo Mode enabled! Simulated GitHub account loaded.', 'warn');
+      termLog('  Tip: Select a repo in Step 2, upload a real folder or click "Load Sample Folder", then hit Submit & Push.', 'info');
+
+      renderRepoList();
+      selectRepo(state.repos[0]);
+      syncUIState();
+      showToast('Demo Mode active — full push flow simulated', 'warn');
+    }
+
+    function disconnectAccount() {
+      state.isDemo = false;
+      state.token = '';
+      state.user = null;
+      state.repos = [];
+      state.selectedRepo = null;
+      state.branches = ['main'];
+      state.selectedBranch = 'main';
+      safeStorageRemove('gitpush_pat');
+      document.getElementById('tokenInput').value = '';
+      document.getElementById('pushSuccessCard').classList.add('hidden');
+      document.getElementById('pushErrorCard').classList.add('hidden');
+      renderRepoList();
+      syncUIState();
+      termLog('git auth logout', 'info', true);
+      termLog('Disconnected from GitHub.', 'info');
+      showToast('Account disconnected', 'info');
+    }
+
+    // =========================================================================
+    // Repository Selection & Branch Loading
+    // =========================================================================
+    function renderRepoList() {
+      const container = document.getElementById('repoListContainer');
+      const query = document.getElementById('repoSearchInput').value.trim().toLowerCase();
+
+      if (!state.user) {
+        container.innerHTML = `<div class="px-3 py-4 text-center text-xs text-gh-muted">Connect your GitHub account to load repositories.</div>`;
+        return;
+      }
+
+      const filtered = state.repos.filter(r =>
+        r.full_name.toLowerCase().includes(query) || r.name.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="px-3 py-4 text-center text-xs text-gh-muted">No matching repositories found.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(repo => {
+        const isSelected = state.selectedRepo && state.selectedRepo.id === repo.id;
+        return `
+          <button
+            type="button"
+            data-repo-id="${repo.id}"
+            class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors ${isSelected ? 'bg-gh-blue/15 text-gh-text' : 'hover:bg-gh-subtle text-gh-text/90'}"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="${repo.private ? 'lock' : 'book'}" class="w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-gh-blue' : 'text-gh-muted'}"></i>
+              <span class="font-mono text-xs truncate ${isSelected ? 'font-semibold text-gh-blue' : ''}">${esc(repo.full_name)}</span>
+            </div>
+            <span class="text-[10px] px-1.5 py-0.5 rounded border border-gh-border bg-gh-surface text-gh-muted shrink-0">${esc(repo.default_branch || 'main')}</span>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('button[data-repo-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = Number(btn.getAttribute('data-repo-id'));
+          const repo = state.repos.find(r => r.id === id);
+          if (repo) selectRepo(repo);
+        });
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function selectRepo(repo) {
+      state.selectedRepo = repo;
+      state.selectedBranch = repo.default_branch || 'main';
+      document.getElementById('newBranchInput').value = '';
+      document.getElementById('pushSuccessCard').classList.add('hidden');
+      document.getElementById('pushErrorCard').classList.add('hidden');
+
+      renderRepoList();
+      termLog(`git remote set-url origin ${repo.html_url}.git`, 'info', true);
+      termLog(`Selected repository: ${repo.full_name}`, 'accent');
+
+      const branchSelect = document.getElementById('branchSelect');
+      branchSelect.innerHTML = `<option value="${esc(state.selectedBranch)}">${esc(state.selectedBranch)}</option>`;
+
+      if (state.isDemo) {
+        state.branches = Array.from(new Set([repo.default_branch || 'main', 'develop', 'gh-pages']));
+        branchSelect.innerHTML = state.branches.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+        branchSelect.value = state.selectedBranch;
+        syncUIState();
+        return;
+      }
+
+      try {
+        const branches = await ghFetch(`/repos/${repo.full_name}/branches?per_page=100`);
+        if (Array.isArray(branches) && branches.length > 0) {
+          state.branches = branches.map(b => b.name);
+        } else {
+          state.branches = [repo.default_branch || 'main'];
+        }
+        branchSelect.innerHTML = state.branches.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+        branchSelect.value = state.branches.includes(state.selectedBranch) ? state.selectedBranch : state.branches[0];
+        state.selectedBranch = branchSelect.value;
+      } catch (err) {
+        state.branches = [repo.default_branch || 'main'];
+      }
+      syncUIState();
+    }
+
+    // Create New Repository
+    async function handleCreateNewRepo(e) {
+      e.preventDefault();
+      const name = document.getElementById('newRepoNameInput').value.trim();
+      const description = document.getElementById('newRepoDescInput').value.trim();
+      const isPrivate = document.querySelector('input[name="newRepoVisibility"]:checked').value === 'private';
+      const autoInit = document.getElementById('newRepoInitReadme').checked;
+      const errEl = document.getElementById('newRepoError');
+      const btn = document.getElementById('createRepoSubmitBtn');
+      const btnText = document.getElementById('createRepoBtnText');
+
+      errEl.classList.add('hidden');
+      if (!name) return;
+
+      btn.disabled = true;
+      btnText.textContent = 'Creating...';
+
+      try {
+        let created;
+        if (state.isDemo) {
+          await new Promise(r => setTimeout(r, 450));
+          created = {
+            id: Date.now(),
+            name,
+            full_name: `${state.user.login}/${name}`,
+            private: isPrivate,
+            default_branch: 'main',
+            updated_at: new Date().toISOString(),
+            html_url: `https://github.com/${state.user.login}/${name}`
+          };
+        } else {
+          termLog(`gh repo create ${name} --${isPrivate ? 'private' : 'public'}`, 'info', true);
+          created = await ghFetch('/user/repos', {
+            method: 'POST',
+            body: JSON.stringify({
+              name,
+              description,
+              private: isPrivate,
+              auto_init: autoInit
+            })
+          });
+        }
+
+        state.repos.unshift(created);
+        document.getElementById('newRepoModal').classList.add('hidden');
+        document.getElementById('newRepoForm').reset();
+        termLog(`✓ Created repository ${created.full_name}`, 'success');
+        await selectRepo(created);
+        showToast(`Created & selected ${created.name}`, 'success');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+        termLog(`error: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = 'Create & Select Repo';
+      }
+    }
+
+    // =========================================================================
+    // Ignore Filters & File Upload / Recursive Drag-Drop
+    // =========================================================================
+    function renderIgnorePills() {
+      const container = document.getElementById('ignorePills');
+      container.innerHTML = state.ignorePatterns.map((p, idx) => `
+        <button
+          type="button"
+          data-ignore-idx="${idx}"
+          class="px-2 py-0.5 rounded-full text-[11px] font-mono border transition-colors ${p.enabled ? 'bg-gh-amber/15 border-gh-amber/40 text-gh-amber' : 'bg-gh-canvas border-gh-border text-gh-muted hover:text-gh-text'}"
+        >
+          ${p.enabled ? '× ' : '+ '}${esc(p.label)}
+        </button>
+      `).join('');
+
+      container.querySelectorAll('button[data-ignore-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-ignore-idx'));
+          state.ignorePatterns[i].enabled = !state.ignorePatterns[i].enabled;
+          renderIgnorePills();
+        });
+      });
+    }
+
+    function shouldIgnorePath(path) {
+      const parts = path.split('/');
+      return state.ignorePatterns.some(pat => {
+        if (!pat.enabled) return false;
+        return parts.some(part => part === pat.label);
+      });
+    }
+
+    function addRawFiles(items) {
+      // items: array of { path, file, contentText, size }
+      let added = 0;
+      let skipped = 0;
+      const existingMap = new Map(state.stagedFiles.map(f => [f.path, f]));
+
+      items.forEach(item => {
+        const cleanPath = item.path.replace(/^\/+/, '').replace(/\\/g, '/');
+        if (!cleanPath) return;
+        if (shouldIgnorePath(cleanPath)) {
+          skipped++;
+          return;
+        }
+        const entry = {
+          id: fileIdCounter++,
+          path: cleanPath,
+          file: item.file || null,
+          contentText: typeof item.contentText === 'string' ? item.contentText : null,
+          size: item.size != null ? item.size : (item.file ? item.file.size : 0)
+        };
+        existingMap.set(cleanPath, entry);
+        added++;
+      });
+
+      state.stagedFiles = Array.from(existingMap.values()).sort((a, b) => a.path.localeCompare(b.path));
+      state.skippedCount += skipped;
+
+      if (added > 0) {
+        termLog(`git add . (${added} staged${skipped ? `, ${skipped} skipped by ignore rules` : ''})`, 'info', true);
+        termLog(`✓ Ready to commit ${state.stagedFiles.length} total files.`, 'success');
+        showToast(`Added ${added} ${added === 1 ? 'file' : 'files'}${skipped ? ` (${skipped} skipped)` : ''}`, 'success');
+      } else if (skipped > 0) {
+        showToast(`Skipped ${skipped} ignored file(s)`, 'warn');
+      }
+
+      document.getElementById('pushSuccessCard').classList.add('hidden');
+      renderStagedFiles();
+      syncUIState();
+    }
+
+    // Recursive folder reader for Drag & Drop (webkitGetAsEntry)
+    function readEntryRecursively(entry, prefix = '') {
+      return new Promise((resolve) => {
+        if (entry.isFile) {
+          entry.file(file => {
+            resolve([{ path: prefix + file.name, file, size: file.size }]);
+          }, () => resolve([]));
+        } else if (entry.isDirectory) {
+          const dirReader = entry.createReader();
+          const allEntries = [];
+          const readBatch = () => {
+            dirReader.readEntries(async entries => {
+              if (!entries.length) {
+                const nested = await Promise.all(
+                  allEntries.map(e => readEntryRecursively(e, prefix + entry.name + '/'))
+                );
+                resolve(nested.flat());
+              } else {
+                allEntries.push(...entries);
+                readBatch();
+              }
+            }, () => resolve([]));
+          };
+          readBatch();
+        } else {
+          resolve([]);
+        }
+      });
+    }
+
+    function renderStagedFiles() {
+      const panel = document.getElementById('stagedFilesPanel');
+      const clearBtn = document.getElementById('clearFilesBtn');
+      const list = document.getElementById('stagedFilesList');
+      const filter = document.getElementById('fileFilterInput').value.trim().toLowerCase();
+
+      if (state.stagedFiles.length === 0) {
+        panel.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      clearBtn.classList.remove('hidden');
+
+      const totalSize = state.stagedFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+      document.getElementById('stagedCountBadge').textContent = `${state.stagedFiles.length} ${state.stagedFiles.length === 1 ? 'file' : 'files'}`;
+      document.getElementById('stagedSizeBadge').textContent = formatBytes(totalSize);
+
+      const skippedEl = document.getElementById('skippedCountBadge');
+      if (state.skippedCount > 0) {
+        skippedEl.textContent = `• ${state.skippedCount} ignored`;
+        skippedEl.classList.remove('hidden');
+      } else {
+        skippedEl.classList.add('hidden');
+      }
+
+      const visible = state.stagedFiles.filter(f => f.path.toLowerCase().includes(filter));
+      if (visible.length === 0) {
+        list.innerHTML = `<div class="px-3 py-4 text-center text-xs text-gh-muted">No files match "${esc(filter)}".</div>`;
+        return;
+      }
+
+      list.innerHTML = visible.map(f => {
+        const lastSlash = f.path.lastIndexOf('/');
+        const dir = lastSlash >= 0 ? f.path.slice(0, lastSlash + 1) : '';
+        const name = lastSlash >= 0 ? f.path.slice(lastSlash + 1) : f.path;
+        return `
+          <div class="px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-gh-subtle/60 transition-colors text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="file-code-2" class="w-3.5 h-3.5 text-gh-blue shrink-0"></i>
+              <span class="font-mono truncate">
+                <span class="text-gh-muted">${esc(dir)}</span><span class="text-gh-text">${esc(name)}</span>
+              </span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-[10px] font-mono text-gh-muted">${formatBytes(f.size)}</span>
+              <button type="button" data-remove-file="${f.id}" title="Remove file" class="text-gh-muted hover:text-gh-red transition-colors">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('button[data-remove-file]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = Number(btn.getAttribute('data-remove-file'));
+          state.stagedFiles = state.stagedFiles.filter(f => f.id !== id);
+          renderStagedFiles();
+          syncUIState();
+        });
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function loadSampleProject() {
+      const sample = [
+        { path: 'README.md', contentText: '# Sample Project\nUploaded in one click using GitPush Bash.\n', size: 68 },
+        { path: 'index.html', contentText: '<!DOCTYPE html><html><body><h1>Hello GitHub!</h1></body></html>\n', size: 67 },
+        { path: 'src/app.js', contentText: 'console.log("Pushed automatically!");\n', size: 39 },
+        { path: 'src/styles/main.css', contentText: 'body { font-family: sans-serif; margin: 0; }\n', size: 46 },
+        { path: 'config/settings.json', contentText: '{\n  "uploader": "GitPush Bash",\n  "autoPush": true\n}\n', size: 54 },
+        { path: 'docs/notes.txt', contentText: 'All folders and files uploaded together in a single commit.\n', size: 60 }
+      ];
+      addRawFiles(sample);
+    }
+
+    // =========================================================================
+    // One-Click Atomic Push to GitHub (Git Data API)
+    // =========================================================================
+    function setPushProgress(pct, label) {
+      document.getElementById('pushProgressContainer').classList.remove('hidden');
+      document.getElementById('pushProgressBar').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+      document.getElementById('pushProgressPct').textContent = `${Math.round(pct)}%`;
+      document.getElementById('pushProgressLabel').textContent = label;
+    }
+
+    async function pushAllFiles() {
+      if (state.isPushing) return;
+      if (!state.user || !state.selectedRepo) {
+        showToast('Connect GitHub and choose a repository first.', 'warn');
+        return;
+      }
+      if (state.stagedFiles.length === 0) {
+        showToast('Upload at least one folder or file first.', 'warn');
+        return;
+      }
+
+      const repo = state.selectedRepo;
+      const targetBranch = getEffectiveBranch();
+      const basePath = normalizeBasePath(document.getElementById('basePathInput').value);
+      const commitMsg = document.getElementById('commitMessageInput').value.trim() ||
+        `Upload ${state.stagedFiles.length} files via GitPush Bash`;
+
+      state.isPushing = true;
+      const pushBtn = document.getElementById('pushBtn');
+      const pushBtnText = document.getElementById('pushBtnText');
+      pushBtn.disabled = true;
+      pushBtnText.textContent = 'Pushing to GitHub...';
+
+      document.getElementById('pushSuccessCard').classList.add('hidden');
+      document.getElementById('pushErrorCard').classList.add('hidden');
+
+      termLog(`git commit -m "${commitMsg}"`, 'info', true);
+      termLog(`git push -u origin ${targetBranch}`, 'info', true);
+
+      try {
+        if (state.isDemo) {
+          // Simulated live progress for Demo Mode
+          const total = state.stagedFiles.length;
+          for (let i = 0; i < total; i++) {
+            const f = state.stagedFiles[i];
+            const destPath = basePath ? `${basePath}/${f.path}` : f.path;
+            setPushProgress(((i + 1) / (total + 2)) * 100, `Uploading blob ${i + 1}/${total}: ${destPath}`);
+            termLog(`  [blob ${i + 1}/${total}] uploaded ${destPath}`, 'info');
+            await new Promise(r => setTimeout(r, 90));
+          }
+          setPushProgress(88, 'Creating tree & commit...');
+          await new Promise(r => setTimeout(r, 280));
+          termLog('  [tree] built atomic tree object', 'accent');
+          const fakeSha = Math.random().toString(16).slice(2, 9);
+          termLog(`  [commit] created ${fakeSha} — "${commitMsg}"`, 'accent');
+          setPushProgress(100, 'Push complete!');
+          termLog(`✓ [DEMO] To ${repo.html_url}.git`, 'success');
+          termLog(`   ${fakeSha}  HEAD -> ${targetBranch} (${total} files pushed)`, 'success');
+
+          document.getElementById('pushSuccessTitle').textContent = `Demo push completed (${total} files)!`;
+          document.getElementById('pushSuccessDesc').textContent = `Simulated atomic commit ${fakeSha} to ${repo.full_name} (${targetBranch}). Connect a real GitHub token to push live.`;
+          document.getElementById('pushRepoLink').href = repo.html_url;
+          document.getElementById('pushSuccessCard').classList.remove('hidden');
+          showToast('Demo push completed!', 'success');
+          return;
+        }
+
+        // Real GitHub REST / Git Data API Push
+        const fullName = repo.full_name;
+        let baseCommitSha = null;
+        let baseTreeSha = null;
+        let branchExists = false;
+
+        setPushProgress(4, `Checking branch "${targetBranch}"...`);
+        try {
+          const refData = await ghFetch(`/repos/${fullName}/git/ref/heads/${encodeURIComponent(targetBranch)}`);
+          baseCommitSha = refData.object.sha;
+          const commitData = await ghFetch(`/repos/${fullName}/git/commits/${baseCommitSha}`);
+          baseTreeSha = commitData.tree.sha;
+          branchExists = true;
+          termLog(`  [ref] found branch "${targetBranch}" @ ${baseCommitSha.slice(0, 7)}`, 'info');
+        } catch (err) {
+          if (err.status === 404 || err.status === 409) {
+            // Try fallback to default branch if creating a new branch from existing default
+            const defBranch = repo.default_branch || 'main';
+            if (targetBranch !== defBranch) {
+              try {
+                const defRef = await ghFetch(`/repos/${fullName}/git/ref/heads/${encodeURIComponent(defBranch)}`);
+                baseCommitSha = defRef.object.sha;
+                const defCommit = await ghFetch(`/repos/${fullName}/git/commits/${baseCommitSha}`);
+                baseTreeSha = defCommit.tree.sha;
+                termLog(`  [branch] will create "${targetBranch}" from "${defBranch}"`, 'accent');
+              } catch (e2) {
+                termLog(`  [init] repository appears empty — bootstrapping initial commit...`, 'warn');
+              }
+            } else {
+              termLog(`  [init] repository appears empty — bootstrapping initial commit...`, 'warn');
+            }
+          } else {
+            throw err;
+          }
+        }
+
+        // If repository is completely empty, bootstrap with the first file via Contents API
+        let filesToUpload = [...state.stagedFiles];
+        if (!baseCommitSha) {
+          const first = filesToUpload.shift();
+          const firstPath = basePath ? `${basePath}/${first.path}` : first.path;
+          const encodedPath = firstPath.split('/').map(encodeURIComponent).join('/');
+          const contentB64 = first.file ? await fileToBase64(first.file) : stringToBase64(first.contentText || '');
+          setPushProgress(10, `Initializing repo with ${firstPath}...`);
+          const initRes = await ghFetch(`/repos/${fullName}/contents/${encodedPath}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              message: commitMsg,
+              content: contentB64,
+              branch: targetBranch
+            })
+          });
+          baseCommitSha = initRes.commit.sha;
+          baseTreeSha = initRes.commit.tree.sha;
+          branchExists = true;
+          termLog(`  [init] created ${firstPath} (${baseCommitSha.slice(0, 7)})`, 'success');
+
+          if (filesToUpload.length === 0) {
+            setPushProgress(100, 'Push complete!');
+            termLog(`✓ To ${repo.html_url}.git`, 'success');
+            termLog(`   ${baseCommitSha.slice(0, 7)}  HEAD -> ${targetBranch}`, 'success');
+            document.getElementById('pushSuccessTitle').textContent = `Successfully pushed 1 file!`;
+            document.getElementById('pushSuccessDesc').textContent = `Commit ${baseCommitSha.slice(0, 7)} pushed to ${fullName} (${targetBranch}).`;
+            document.getElementById('pushRepoLink').href = `${repo.html_url}/tree/${encodeURIComponent(targetBranch)}`;
+            document.getElementById('pushSuccessCard').classList.remove('hidden');
+            showToast('Pushed to GitHub!', 'success');
+            return;
+          }
+        }
+
+        // Step A: Upload blobs for all remaining files (concurrency = 4)
+        const treeItems = [];
+        const total = filesToUpload.length;
+        let completed = 0;
+
+        for (let i = 0; i < total; i += 4) {
+          const chunk = filesToUpload.slice(i, i + 4);
+          await Promise.all(chunk.map(async (f) => {
+            const destPath = basePath ? `${basePath}/${f.path}` : f.path;
+            const b64 = f.file ? await fileToBase64(f.file) : stringToBase64(f.contentText || '');
+            const blob = await ghFetch(`/repos/${fullName}/git/blobs`, {
+              method: 'POST',
+              body: JSON.stringify({
+                content: b64,
+                encoding: 'base64'
+              })
+            });
+            treeItems.push({
+              path: destPath,
+              mode: '100644',
+              type: 'blob',
+              sha: blob.sha
+            });
+            completed++;
+            const pct = 10 + (completed / total) * 70;
+            setPushProgress(pct, `Uploading file ${completed}/${total}: ${destPath}`);
+            termLog(`  [blob ${completed}/${total}] ${destPath} -> ${blob.sha.slice(0, 7)}`, 'info');
+          }));
+        }
+
+        // Step B: Create tree
+        setPushProgress(85, 'Building Git tree...');
+        const newTree = await ghFetch(`/repos/${fullName}/git/trees`, {
+          method: 'POST',
+          body: JSON.stringify({
+            base_tree: baseTreeSha,
+            tree: treeItems
+          })
+        });
+        termLog(`  [tree] ${newTree.sha.slice(0, 7)} (${treeItems.length} entries)`, 'accent');
+
+        // Step C: Create commit
+        setPushProgress(92, 'Creating commit...');
+        const newCommit = await ghFetch(`/repos/${fullName}/git/commits`, {
+          method: 'POST',
+          body: JSON.stringify({
+            message: commitMsg,
+            tree: newTree.sha,
+            parents: [baseCommitSha]
+          })
+        });
+        termLog(`  [commit] ${newCommit.sha.slice(0, 7)} — "${commitMsg}"`, 'accent');
+
+        // Step D: Update or create branch ref
+        setPushProgress(97, `Updating branch "${targetBranch}"...`);
+        if (branchExists) {
+          await ghFetch(`/repos/${fullName}/git/refs/heads/${encodeURIComponent(targetBranch)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              sha: newCommit.sha,
+              force: false
+            })
+          });
+        } else {
+          await ghFetch(`/repos/${fullName}/git/refs`, {
+            method: 'POST',
+            body: JSON.stringify({
+              ref: `refs/heads/${targetBranch}`,
+              sha: newCommit.sha
+            })
+          });
+          if (!state.branches.includes(targetBranch)) {
+            state.branches.push(targetBranch);
+            const sel = document.getElementById('branchSelect');
+            sel.innerHTML = state.branches.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+            sel.value = targetBranch;
+            state.selectedBranch = targetBranch;
+          }
+        }
+
+        setPushProgress(100, 'Push complete!');
+        termLog(`✓ To ${repo.html_url}.git`, 'success');
+        termLog(`   ${baseCommitSha.slice(0, 7)}..${newCommit.sha.slice(0, 7)}  HEAD -> ${targetBranch}`, 'success');
+
+        document.getElementById('pushSuccessTitle').textContent = `Successfully pushed ${state.stagedFiles.length} ${state.stagedFiles.length === 1 ? 'file' : 'files'}!`;
+        document.getElementById('pushSuccessDesc').textContent = `Atomic commit ${newCommit.sha.slice(0, 7)} is now live on ${fullName} (${targetBranch}).`;
+        document.getElementById('pushRepoLink').href = `${repo.html_url}/tree/${encodeURIComponent(targetBranch)}`;
+        document.getElementById('pushSuccessCard').classList.remove('hidden');
+        showToast(`Pushed ${state.stagedFiles.length} files to ${repo.name}!`, 'success');
+
+      } catch (err) {
+        termLog(`error: ${err.message}`, 'error');
+        document.getElementById('pushErrorDesc').textContent = err.message;
+        document.getElementById('pushErrorCard').classList.remove('hidden');
+        showToast('Push failed — see console for details', 'error');
+      } finally {
+        state.isPushing = false;
+        pushBtn.disabled = false;
+        pushBtnText.textContent = 'Submit & Push All Files to GitHub';
+      }
+    }
+
+    // =========================================================================
+    // Interactive GitBash Command Bar
+    // =========================================================================
+    function handleTerminalCommand(raw) {
+      const cmd = raw.trim();
+      if (!cmd) return;
+      termLog(cmd, 'info', true);
+      const lower = cmd.toLowerCase();
+
+      if (lower === 'clear' || lower === 'cls') {
+        document.getElementById('terminalOutput').innerHTML = '';
+        return;
+      }
+      if (lower === 'help') {
+        termLog('Built-in GitPush Bash commands:', 'accent');
+        termLog('  status   Show connection, selected repo & staged file count', 'plain');
+        termLog('  ls       List staged folders & files', 'plain');
+        termLog('  repo     Show currently selected GitHub repository', 'plain');
+        termLog('  push     Trigger automatic one-click push to GitHub', 'plain');
+        termLog('  clear    Clear terminal output', 'plain');
+        return;
+      }
+      if (lower === 'status') {
+        termLog(`Account:  ${state.user ? '@' + state.user.login + (state.isDemo ? ' (demo)' : '') : 'not connected'}`, 'plain');
+        termLog(`Repo:     ${state.selectedRepo ? state.selectedRepo.full_name : 'none selected'}`, 'plain');
+        termLog(`Branch:   ${getEffectiveBranch()}`, 'plain');
+        termLog(`Staged:   ${state.stagedFiles.length} file(s)`, 'plain');
+        return;
+      }
+      if (lower === 'repo') {
+        if (state.selectedRepo) {
+          termLog(`${state.selectedRepo.full_name} (${state.selectedRepo.html_url})`, 'accent');
+        } else {
+          termLog('No repository selected yet. Choose one in Step 2.', 'warn');
+        }
+        return;
+      }
+      if (lower === 'ls') {
+        if (state.stagedFiles.length === 0) {
+          termLog('(no files staged yet — drop a folder in Step 3)', 'info');
+        } else {
+          state.stagedFiles.slice(0, 40).forEach(f => termLog(`  ${f.path}  (${formatBytes(f.size)})`, 'plain'));
+          if (state.stagedFiles.length > 40) {
+            termLog(`  ... and ${state.stagedFiles.length - 40} more files`, 'info');
+          }
+        }
+        return;
+      }
+      if (lower === 'push' || lower === 'git push') {
+        pushAllFiles();
+        return;
+      }
+      termLog(`bash: ${cmd}: command not needed — use the visual steps or type "help".`, 'warn');
+    }
+
+    // Copy helper with execCommand fallback
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Terminal log copied', 'info')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Terminal log copied', 'info');
+      } catch (e) {
+        showToast('Could not copy log', 'warn');
+      }
+      ta.remove();
+    }
+
+    // =========================================================================
+    // Event Listeners & Initialization
+    // =========================================================================
+    function init() {
+      // Auth events
+      document.getElementById('connectBtn').addEventListener('click', () => {
+        connectWithToken(document.getElementById('tokenInput').value);
+      });
+      document.getElementById('tokenInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') connectWithToken(e.target.value);
+      });
+      document.getElementById('toggleTokenVisibilityBtn').addEventListener('click', () => {
+        const inp = document.getElementById('tokenInput');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+      document.getElementById('demoModeBtn').addEventListener('click', activateDemoMode);
+      document.getElementById('disconnectBtn').addEventListener('click', disconnectAccount);
+      document.getElementById('refreshReposBtn').addEventListener('click', () => {
+        fetchRepositories().catch(err => showToast(err.message, 'error'));
+      });
+
+      // Token guide accordion
+      document.getElementById('tokenGuideToggle').addEventListener('click', () => {
+        const content = document.getElementById('tokenGuideContent');
+        const chev = document.getElementById('tokenGuideChevron');
+        content.classList.toggle('hidden');
+        chev.classList.toggle('rotate-180');
+      });
+
+      // Step nav scroll jumps
+      document.querySelectorAll('.step-nav-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const n = btn.getAttribute('data-step-nav');
+          const el = document.getElementById(`step${n}Card`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+
+      // Repo & branch events
+      document.getElementById('repoSearchInput').addEventListener('input', renderRepoList);
+      document.getElementById('branchSelect').addEventListener('change', (e) => {
+        state.selectedBranch = e.target.value;
+        document.getElementById('newBranchInput').value = '';
+        syncUIState();
+      });
+      document.getElementById('newBranchInput').addEventListener('input', syncUIState);
+      document.getElementById('basePathInput').addEventListener('input', syncUIState);
+
+      // New Repo Modal events
+      const modal = document.getElementById('newRepoModal');
+      document.getElementById('openNewRepoModalBtn').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('closeNewRepoModalBtn').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('cancelNewRepoBtn').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('newRepoForm').addEventListener('submit', handleCreateNewRepo);
+
+      // File upload & folder picker
+      const folderInput = document.getElementById('folderInput');
+      const filesInput = document.getElementById('filesInput');
+      document.getElementById('pickFolderBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        folderInput.click();
+      });
+      document.getElementById('pickFilesBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        filesInput.click();
+      });
+      document.getElementById('loadSampleProjectBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadSampleProject();
+      });
+      document.getElementById('dropZone').addEventListener('click', () => folderInput.click());
+
+      folderInput.addEventListener('change', () => {
+        const list = Array.from(folderInput.files || []).map(file => ({
+          path: file.webkitRelativePath || file.name,
+          file,
+          size: file.size
+        }));
+        addRawFiles(list);
+        folderInput.value = '';
+      });
+
+      filesInput.addEventListener('change', () => {
+        const list = Array.from(filesInput.files || []).map(file => ({
+          path: file.webkitRelativePath || file.name,
+          file,
+          size: file.size
+        }));
+        addRawFiles(list);
+        filesInput.value = '';
+      });
+
+      // Drag & Drop (supports nested folders!)
+      const dropZone = document.getElementById('dropZone');
+      ['dragenter', 'dragover'].forEach(ev => {
+        dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', async (e) => {
+        const dt = e.dataTransfer;
+        if (!dt) return;
+        const items = Array.from(dt.items || []);
+        if (items.length > 0 && items[0].webkitGetAsEntry) {
+          const allFiles = [];
+          for (const item of items) {
+            const entry = item.webkitGetAsEntry();
+            if (entry) {
+              const found = await readEntryRecursively(entry);
+              allFiles.push(...found);
+            }
+          }
+          addRawFiles(allFiles);
+        } else {
+          const fallback = Array.from(dt.files || []).map(file => ({
+            path: file.webkitRelativePath || file.name,
+            file,
+            size: file.size
+          }));
+          addRawFiles(fallback);
+        }
+      });
+
+      document.getElementById('fileFilterInput').addEventListener('input', renderStagedFiles);
+      document.getElementById('clearFilesBtn').addEventListener('click', () => {
+        state.stagedFiles = [];
+        state.skippedCount = 0;
+        renderStagedFiles();
+        syncUIState();
+        termLog('git reset HEAD .', 'info', true);
+        termLog('Cleared staging area.', 'info');
+      });
+
+      // Commit message manual edit tracking
+      document.getElementById('commitMessageInput').addEventListener('input', (e) => {
+        e.target.dataset.userEdited = e.target.value.trim() ? '1' : '';
+      });
+
+      // Push buttons
+      document.getElementById('pushBtn').addEventListener('click', pushAllFiles);
+      document.getElementById('pushAnotherBtn').addEventListener('click', () => {
+        state.stagedFiles = [];
+        state.skippedCount = 0;
+        document.getElementById('commitMessageInput').dataset.userEdited = '';
+        document.getElementById('pushSuccessCard').classList.add('hidden');
+        document.getElementById('pushProgressContainer').classList.add('hidden');
+        renderStagedFiles();
+        syncUIState();
+        document.getElementById('step3Card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      // Terminal controls
+      document.getElementById('terminalForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('terminalCmdInput');
+        handleTerminalCommand(inp.value);
+        inp.value = '';
+      });
+      document.getElementById('copyLogBtn').addEventListener('click', () => {
+        copyTextToClipboard(document.getElementById('terminalOutput').innerText);
+      });
+      document.getElementById('clearLogBtn').addEventListener('click', () => {
+        document.getElementById('terminalOutput').innerHTML = '';
+        termLog('Terminal cleared.', 'info');
+      });
+      document.getElementById('toggleTerminalBtn').addEventListener('click', () => {
+        state.terminalVisible = !state.terminalVisible;
+        document.getElementById('terminalColumn').classList.toggle('hidden', !state.terminalVisible);
+      });
+
+      // Render initial UI
+      renderIgnorePills();
+      syncUIState();
+
+      // Welcome messages in terminal
+      termLog('Welcome to GitPush Bash v1.0 (Zero-CLI GitHub Bulk Uploader)', 'success');
+      termLog('Connect your GitHub token in Step 1 — or click "Try Demo Mode" to test right away.', 'info');
+      termLog('All uploaded folders & files are committed atomically in a single push.', 'info');
+
+      // Auto-restore saved token if present
+      const savedToken = safeStorageGet('gitpush_pat');
+      if (savedToken) {
+        document.getElementById('tokenInput').value = savedToken;
+        document.getElementById('rememberTokenCheck').checked = true;
+        termLog('Found saved token in browser — reconnecting...', 'info');
+        connectWithToken(savedToken);
+      }
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
