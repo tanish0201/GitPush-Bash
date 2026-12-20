@@ -1,0 +1,10 @@
+# Static site: a single self-contained HTML file with no build step.
+[build]
+  publish = "."
+  command = ""
+
+# The page isn't named index.html, so serve it at the site root.
+[[redirects]]
+  from = "/"
+  to = "/gitpush_bash_one_click_github_bulk_uploader.html"
+  status = 200
