@@ -4,7 +4,8 @@
 
 GitPush Bash is a single-page uploader with a terminal-style log. Connect your GitHub account, pick a repository, drop in your project and push.
 
-![GitPush Bash showing the Connect GitHub step and the terminal panel](screenshots/gitpush-bash.png)
+<img width="1573" height="790" alt="image" src="https://github.com/user-attachments/assets/3e5889fc-af10-4c4b-a47f-7f9dec00ca2a" />
+
 
 ## Features
 
