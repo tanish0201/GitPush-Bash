@@ -169,18 +169,6 @@ The corresponding functions are expected to expose:
 
 The required trained model files must be available at the paths used inside those inference modules. The application catches prediction exceptions and displays an error message in the interface.
 
-## 🔮 Possible Future Improvements
-
-- Add invoice PDF/image upload and automated field extraction.
-- Add explainability to show which input factors contributed to a risk prediction.
-- Display model evaluation metrics and prediction confidence where appropriate.
-- Add prediction history and downloadable reports.
-- Add authentication and role-based access for finance teams.
-- Add validation against purchase orders and goods-received records.
-
-## ⚠️ Disclaimer
-
-This application is intended to support invoice review and financial analysis. A model prediction is not proof of fraud or an assurance that an invoice is correct. Verify flagged and unflagged invoices using the relevant business records and approval process.
 
 ## 👨‍💻 Author
 
